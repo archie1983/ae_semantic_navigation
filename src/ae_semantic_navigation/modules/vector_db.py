@@ -28,11 +28,27 @@ class VectorDB:
             metadata={"hnsw:space": "cosine"}  # Use cosine similarity for search
         )
 
+        # for directed doors - the whole image embeddings - to identify the correct door we want to direct to
+        self.dir_door_collection = self.client.get_or_create_collection(
+            name="dir_door",
+            metadata={"hnsw:space": "cosine"}  # Use cosine similarity for search
+        )
+
+        # for directed doors - the door embeddings only - to identify the correct door we want to direct to
+        self.dir_door_d_collection = self.client.get_or_create_collection(
+            name="dir_door_d",
+            metadata={"hnsw:space": "cosine"}  # Use cosine similarity for search
+        )
+
     def reset_database(self):
         """Call this manually to truncate and clear out all debug data cleanly."""
         try:
             self.client.delete_collection(name="room_transitions")
             self.client.delete_collection(name="door_pics")
+            # Do we really want to delete anchor points? They might be useful for finding the way in PER SNP across many habitats
+            self.client.delete_collection(name="anchor_points")
+            self.client.delete_collection(name="dir_door")
+            self.client.delete_collection(name="dir_door_d")
             print("Old collections dropped.")
         except Exception:
             print("Collection didn't exist.")
@@ -49,6 +65,94 @@ class VectorDB:
             embeddings=[embedding_vector],
             metadatas=[{"detected_items": list(detected_items), "timestamp": timestamp}],
             documents=["Optional: any text description"]  # 'documents' is also optional for storing related text
+        )
+
+    def store_directed_door(self, embedding_vector_w, embedding_vector_d):
+        unique_id = "ddt_" + str(uuid.uuid4())
+        timestamp = datetime.now().isoformat()
+
+        self.dir_door_collection.add(
+            ids=[unique_id],  # Must be unique
+            embeddings=[embedding_vector_w.tolist()],
+            metadatas=[{"timestamp": timestamp}],
+            #documents=["Optional: any text description"]  # 'documents' is also optional for storing related text
+        )
+
+        self.dir_door_d_collection.add(
+            ids=[unique_id],  # Must be unique
+            embeddings=[embedding_vector_d.tolist()],
+            metadatas=[{"timestamp": timestamp}],
+            #documents=["Optional: any text description"]  # 'documents' is also optional for storing related text
+        )
+
+    def qry_directed_door(self, embedding_vector_w, embedding_vector_d):
+        # Safeguard: If the collection is empty, querying it will throw an error or return empty lists
+        if self.dir_door_collection.count() == 0:
+            print("dir_door_collection is empty. No transitions to query.")
+            return []
+
+        results_w = self.dir_door_collection.query(
+            query_embeddings=[embedding_vector_w.tolist()],
+            n_results=min(25, self.dir_door_collection.count()) # Avoid asking for more items than exist
+        )
+
+        results_d = self.dir_door_d_collection.query(
+            query_embeddings=[embedding_vector_d.tolist()],
+            n_results=min(25, self.dir_door_d_collection.count()) # Avoid asking for more items than exist
+        )
+
+        qry_results = []
+
+        # Safe unpack check in case Chroma returns empty results structures
+        if not results_w['ids'] or not results_w['ids'][0]:
+            return qry_results
+
+        # Chroma returns a list of lists. Index [0] gets the results for our single query vector.
+        # This preserves Chroma's automatic highest-similarity-first sorting!
+        ids_w = results_w['ids'][0]
+        distances_w = results_w['distances'][0]
+        metadatas_w = results_w['metadatas'][0]
+
+        ids_d = results_d['ids'][0]
+        distances_d = results_d['distances'][0]
+        metadatas_d = results_d['metadatas'][0]
+        # The results will be a dictionary containing 'ids', 'distances', and 'metadatas' lists
+        for id, distance, metadata in zip(ids_w, distances_w, metadatas_w):
+            similarity = 1 - distance  # For cosine distance, this gives you cosine similarity
+
+            similarity_d = 0.0
+            if id in ids_d:
+                index_d = ids_d.index(id)
+                similarity_d = 1 - distances_d[index_d]
+            else:
+                continue
+
+            #print(f"Found similar TRANSITION path ID: {id}, Similarity: {similarity:.4f}, Metadata: {metadata}")
+            #print(metadata.get('room_from'), " TO ", metadata.get('room_to'), " early_or_late: ", metadata.get('early_or_late'))
+            qry_results.append({
+                'similarity': similarity,
+                'similarity_d': similarity_d
+            })
+
+        return qry_results
+
+    def clear_all_directed_doors(self):
+        try:
+            self.client.delete_collection(name="dir_door")
+            self.client.delete_collection(name="dir_door_d")
+        except Exception:
+            print("Collection didn't exist.")
+
+        # for directed doors - the whole image embeddings - to identify the correct door we want to direct to
+        self.dir_door_collection = self.client.create_collection(
+            name="dir_door",
+            metadata={"hnsw:space": "cosine"}  # Use cosine similarity for search
+        )
+
+        # for directed doors - the door embeddings only - to identify the correct door we want to direct to
+        self.dir_door_d_collection = self.client.create_collection(
+            name="dir_door_d",
+            metadata={"hnsw:space": "cosine"}  # Use cosine similarity for search
         )
 
     def store_door_transition(self, embedding_vector, room_from, room_to, early_or_late):

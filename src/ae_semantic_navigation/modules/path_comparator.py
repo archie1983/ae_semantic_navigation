@@ -25,6 +25,53 @@ class PathComparator:
 	def reset_db(self):
 		self.vdb.reset_database()
 
+	def store_directed_door(self, data):
+		# Process the images - both the door only (with suffix d) and whole images (with suffix w)
+		received_array_w = np.frombuffer(data['bytes_w'], dtype=data['dtype_w'])
+		received_images_w = received_array_w.reshape(data['shape_w'])
+		pil_images_w = [Image.fromarray(img) for img in received_images_w]
+
+		received_array_d = np.frombuffer(data['bytes_d'], dtype=data['dtype_d'])
+		received_images_d = received_array_d.reshape(data['shape_d'])
+		pil_images_d = [Image.fromarray(img) for img in received_images_d]
+
+		#door_imgs_embedding_mean = self.pc.get_mean_path_embedding(pil_images)
+		door_img_embedding_w = self.pc.get_embeddings_normalized(pil_images_w)
+		door_img_embedding_d = self.pc.get_embeddings_normalized(pil_images_d)
+
+		self.vdb.store_directed_door(door_img_embedding_w[0], door_img_embedding_d[0])
+
+	def qry_directed_door(self, data):
+		# Process the images
+		received_array_w = np.frombuffer(data['bytes_w'], dtype=data['dtype_w'])
+		received_images_w = received_array_w.reshape(data['shape_w'])
+		pil_images_w = [Image.fromarray(img) for img in received_images_w]
+
+		received_array_d = np.frombuffer(data['bytes_d'], dtype=data['dtype_d'])
+		received_images_d = received_array_d.reshape(data['shape_d'])
+		pil_images_d = [Image.fromarray(img) for img in received_images_d]
+
+		door_img_embedding_w = self.pc.get_embeddings_normalized(pil_images_w)
+		door_img_embedding_d = self.pc.get_embeddings_normalized(pil_images_d)
+
+		qry_results = self.vdb.qry_directed_door(door_img_embedding_w[0], door_img_embedding_d[0])
+
+		# Send the response back
+		response = {
+			'success': True,
+			'qry_results': qry_results
+		}
+
+		return response
+
+	def clear_all_directed_doors(self):
+		self.vdb.clear_all_directed_doors()
+		# Send the response back
+		response = {
+			'success': True
+		}
+		return response
+
 	def store_door_transition(self, data):
 		# Process the images
 		received_array = np.frombuffer(data['bytes'], dtype=data['dtype'])

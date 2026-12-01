@@ -65,6 +65,12 @@ class SemanticNavigationServer:
                     response = self.path_comparator.store_anchor_point(data)
                 elif (data['action'] == 'qry_anchor_point'):
                     response = self.path_comparator.qry_anchor_point(data)
+                elif (data['action'] == 'store_directed_door'):
+                    response = self.path_comparator.store_directed_door(data)
+                elif (data['action'] == 'qry_directed_door'):
+                    response = self.path_comparator.qry_directed_door(data)
+                elif (data['action'] == 'clear_all_directed_doors'):
+                    response = self.path_comparator.clear_all_directed_doors()
                 else:
                     response = None
             elif (data['module'] == 'llm_decisions'):
