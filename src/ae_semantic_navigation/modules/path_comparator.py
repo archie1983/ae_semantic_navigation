@@ -39,7 +39,16 @@ class PathComparator:
 		door_img_embedding_w = self.pc.get_embeddings_normalized(pil_images_w)
 		door_img_embedding_d = self.pc.get_embeddings_normalized(pil_images_d)
 
-		self.vdb.store_directed_door(door_img_embedding_w[0], door_img_embedding_d[0])
+		room_from = data['room_from']
+
+		record_id = self.vdb.store_directed_door(door_img_embedding_w[0], door_img_embedding_d[0], room_from)
+		# Send the response back
+		response = {
+			'success': True,
+			'id': record_id
+		}
+
+		return response
 
 	def qry_directed_door(self, data):
 		# Process the images
@@ -54,18 +63,33 @@ class PathComparator:
 		door_img_embedding_w = self.pc.get_embeddings_normalized(pil_images_w)
 		door_img_embedding_d = self.pc.get_embeddings_normalized(pil_images_d)
 
-		qry_results = self.vdb.qry_directed_door(door_img_embedding_w[0], door_img_embedding_d[0])
+		qry_results = self.vdb.qry_directed_door(door_img_embedding_w[0], door_img_embedding_d[0], complete_only = data['complete_only'])
 
 		# Send the response back
 		response = {
 			'success': True,
 			'qry_results': qry_results
 		}
+		return response
 
+	def complete_directed_door(self, data):
+		room_to = data['room_to']
+		self.vdb.complete_directed_door(room_to)
+		response = {
+			'success': True
+		}
 		return response
 
 	def clear_all_directed_doors(self):
 		self.vdb.clear_all_directed_doors()
+		# Send the response back
+		response = {
+			'success': True
+		}
+		return response
+
+	def clear_incomplete_directed_doors(self):
+		self.vdb.clear_incomplete_directed_doors()
 		# Send the response back
 		response = {
 			'success': True

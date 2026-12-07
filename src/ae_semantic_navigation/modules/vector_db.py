@@ -67,25 +67,59 @@ class VectorDB:
             documents=["Optional: any text description"]  # 'documents' is also optional for storing related text
         )
 
-    def store_directed_door(self, embedding_vector_w, embedding_vector_d):
+    def store_directed_door(self, embedding_vector_w, embedding_vector_d, room_from):
         unique_id = "ddt_" + str(uuid.uuid4())
         timestamp = datetime.now().isoformat()
 
         self.dir_door_collection.add(
             ids=[unique_id],  # Must be unique
             embeddings=[embedding_vector_w.tolist()],
-            metadatas=[{"timestamp": timestamp}],
+            metadatas=[{"timestamp": timestamp, "room_from": room_from, "complete": False}],
             #documents=["Optional: any text description"]  # 'documents' is also optional for storing related text
         )
 
         self.dir_door_d_collection.add(
             ids=[unique_id],  # Must be unique
             embeddings=[embedding_vector_d.tolist()],
-            metadatas=[{"timestamp": timestamp}],
+            metadatas=[{"timestamp": timestamp, "room_from": room_from, "complete": False}],
             #documents=["Optional: any text description"]  # 'documents' is also optional for storing related text
         )
 
-    def qry_directed_door(self, embedding_vector_w, embedding_vector_d):
+        return unique_id
+
+    def complete_directed_door(self, room_to):
+        if self.dir_door_collection.count() == 0:
+            print("dir_door_collection is empty. No transitions to query.")
+            return []
+
+        results_w = self.dir_door_collection.get(
+            where={"complete": False},
+            include=["metadatas"],
+        )
+
+        results_d = self.dir_door_d_collection.get(
+            where={"complete": False},
+            include=["metadatas"],
+        )
+
+        ids_w = results_w['ids']
+        metadatas_w = results_w['metadatas']
+
+        ids_d = results_d['ids']
+        metadatas_d = results_d['metadatas']
+
+        for md in metadatas_w:
+            md['complete'] = True
+            md['room_to'] = room_to
+
+        for md in metadatas_d:
+            md['complete'] = True
+            md['room_to'] = room_to
+
+        self.dir_door_collection.update(ids=ids_w, metadatas=metadatas_w)
+        self.dir_door_d_collection.update(ids=ids_d, metadatas=metadatas_d)
+
+    def qry_directed_door(self, embedding_vector_w, embedding_vector_d, complete_only = True):
         # Safeguard: If the collection is empty, querying it will throw an error or return empty lists
         if self.dir_door_collection.count() == 0:
             print("dir_door_collection is empty. No transitions to query.")
@@ -93,11 +127,13 @@ class VectorDB:
 
         results_w = self.dir_door_collection.query(
             query_embeddings=[embedding_vector_w.tolist()],
+            where={"complete": complete_only},
             n_results=min(25, self.dir_door_collection.count()) # Avoid asking for more items than exist
         )
 
         results_d = self.dir_door_d_collection.query(
             query_embeddings=[embedding_vector_d.tolist()],
+            where={"complete": complete_only},
             n_results=min(25, self.dir_door_d_collection.count()) # Avoid asking for more items than exist
         )
 
@@ -154,6 +190,10 @@ class VectorDB:
             name="dir_door_d",
             metadata={"hnsw:space": "cosine"}  # Use cosine similarity for search
         )
+
+    def clear_incomplete_directed_doors(self):
+        self.dir_door_collection.delete(where={"complete": False})
+        self.dir_door_d_collection.delete(where={"complete": False})
 
     def store_door_transition(self, embedding_vector, room_from, room_to, early_or_late):
         unique_id = "dt_" + str(uuid.uuid4())

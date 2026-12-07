@@ -71,6 +71,10 @@ class SemanticNavigationServer:
                     response = self.path_comparator.qry_directed_door(data)
                 elif (data['action'] == 'clear_all_directed_doors'):
                     response = self.path_comparator.clear_all_directed_doors()
+                elif (data['action'] == 'complete_directed_door'):
+                    response = self.path_comparator.complete_directed_door(data)
+                elif (data['action'] == 'clear_incomplete_directed_doors'):
+                    response = self.path_comparator.clear_incomplete_directed_doors(data)
                 else:
                     response = None
             elif (data['module'] == 'llm_decisions'):
